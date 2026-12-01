@@ -6,8 +6,6 @@
 import UIKit
 import ViewState
 
-private let c_screenBounds = UIScreen.main.bounds
-
 // TODO: Allow bottom constraint to point to other views
 // TODO: Add UIViewController viewState processing and react accordingly.
 
@@ -41,8 +39,9 @@ open class KeyboardAvoidingView: UIView {
             if #available(iOS 9.0, *) {
                 let getLayoutHeight: (UILayoutGuide) -> (CGFloat?) = { layoutGuide in
                     guard let owningView = layoutGuide.owningView else { return nil }
-                    let rootRect = owningView.convert(layoutGuide.layoutFrame, to: UIScreen.main.coordinateSpace)
-                    return c_screenBounds.height - rootRect.maxY
+                    let screen = owningView.window?.screen ?? UIScreen.main
+                    let rootRect = owningView.convert(layoutGuide.layoutFrame, to: screen.coordinateSpace)
+                    return screen.bounds.height - rootRect.maxY
                 }
                 
                 if let layoutGuide = bottomConstraint?.firstItem as? UILayoutGuide {
@@ -54,6 +53,13 @@ open class KeyboardAvoidingView: UIView {
         }
         
         return nil
+    }
+    
+    /// The screen this view is shown on. `UIScreen.main` is not always it: a device with more than one
+    /// built-in screen, such as the iPhone Duo, reports its outer one as main while the app runs on the
+    /// inner one, so frames converted into the main screen's space land anywhere.
+    private var screen: UIScreen {
+        window?.screen ?? UIScreen.main
     }
     
     private var isConstraintsAligned: Bool {
@@ -131,7 +137,7 @@ open class KeyboardAvoidingView: UIView {
     private func updateSize(keyboardOverlappingFrame: CGRect) {
         if self.isConstraintsAligned, let defaultConstant = self.defaultConstant, let bottomConstraint = self.bottomConstraint, let isInverseOrder = self.isInverseOrder, let superview = self.superview {
             // Setup with bottom constraint constant
-            let superviewFrameInRoot = superview.convert(superview.bounds, to: UIScreen.main.coordinateSpace)
+            let superviewFrameInRoot = superview.convert(superview.bounds, to: screen.coordinateSpace)
             let keyboardOverlapSuperviewHeight = superviewFrameInRoot.maxY - keyboardOverlappingFrame.minY - (self.layoutGuideHeight ?? 0)
             var newConstant = max(keyboardOverlapSuperviewHeight, defaultConstant)
             if !self.restoreDefaultConstant {
@@ -140,13 +146,13 @@ open class KeyboardAvoidingView: UIView {
             
             // Preventing modal view disappear constraint crashes.
             // Assuming we'll never need to set bottom constraint constant more than half of the screen height.
-            newConstant = min(newConstant, UIScreen.main.bounds.height / 2)
+            newConstant = min(newConstant, screen.bounds.height / 2)
             newConstant = isInverseOrder ? -newConstant : newConstant
             bottomConstraint.constant = newConstant
             
         } else if let defaultHeight = self.defaultHeight {
             // Setup with frame height
-            let frameInRoot = convert(bounds, to: UIScreen.main.coordinateSpace)
+            let frameInRoot = convert(bounds, to: screen.coordinateSpace)
             let visibleHeight = keyboardOverlappingFrame.minY - frameInRoot.minY
             let newHeight = min(visibleHeight, defaultHeight)
             
